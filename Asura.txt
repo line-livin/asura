@@ -1,0 +1,154 @@
+# Asura — unified orchestration platform (spec draft v0.1)
+
+A single system meant to replace four separate tools: Kubernetes (orchestration), Supervisor/PM2 (process management), cron (scheduling), and tmux (session/view management).
+
+> This document is a cleaned-up, organized rewrite of your original notes. Where the original was ambiguous, I made an explicit assumption and flagged it in **Section 10** so you can correct anything I guessed wrong.
+
+---
+
+## 1. What Asura replaces
+
+| Existing tool | Asura module | Role |
+|---|---|---|
+| Kubernetes | Asura Leader/Worker core | Container orchestration, scheduling, scaling |
+| cron | Asura Space | Task scheduling, backups |
+| PM2 / Supervisor | Asura IVI | Process management, blue/green/gray deploys |
+| tmux (view) | Asura View | Live session/log viewing |
+| — (new) | Asura Horn | Narrow-scope container control (single blue/green pair) |
+| — (new) | Asura Line | CDN-style traffic routing + autoscale |
+| — (new) | Terraform bridge | On-demand EC2/container provisioning |
+
+---
+
+## 2. Core architecture: Leader / Worker
+
+### 2.1 Asura Leader (control plane)
+
+One Leader node per cluster. It is the brain — it decides, Workers execute.
+
+The Leader holds:
+- Cluster state and configuration
+- Port exposure / mapping rules for every service
+- Domain and TLS certificate management, shared out to Workers as needed
+- The load-balancing table (Leader acts as a **reverse proxy**, distributing traffic across Workers)
+- Centralized error handling / health monitoring for the whole fleet
+- The only credentials allowed to call Terraform
+
+### 2.2 Asura Worker (data plane)
+
+- Registers itself with the Leader on boot
+- Connects to the Leader **only over gRPC** — no other control channel is accepted (no SSH-based control, no REST admin API)
+- Executes commands the Leader sends: pull image, start/stop container, switch deployment slot, report health
+- Does **not** make autonomous scaling or deployment decisions — it is a pure executor
+- Reports status/metrics back to the Leader continuously
+
+### 2.3 Why gRPC-only
+
+- One protocol, one auth path, one place to enforce mTLS between Leader and every Worker
+- Easier to reason about security than mixing SSH + REST + custom protocols
+- Streaming support in gRPC is a natural fit for continuous health/metric reporting
+
+---
+
+## 3. Deployment engine: Blue / Green / Gray
+
+When a new image is deployed, Asura supports two modes:
+
+1. **Auto mode** — pull and run immediately (good for CI/CD pipelines with trusted images)
+2. **Manual-approval mode** — image is pulled and staged, but the traffic switch requires explicit user confirmation
+
+In both modes:
+- The **last 3 versions** of a container are always kept on the Worker, not deleted
+- Rollback to any of those 3 is a single command — no rebuild, no re-pull
+- Slot switching (blue ⇄ green ⇄ gray) is a Leader-issued instruction; the Worker just flips traffic/routing locally
+
+```
+asura ivi green --live              # promote green slot to live traffic
+asura ivi status                    # show current slot assignments & health
+asura ivi env:red --prod ./app/.app.exe   # run a specific binary/image under the "red" slot in prod
+```
+
+---
+
+## 4. Infrastructure auto-scaling via Terraform
+
+The Leader is the only component allowed to touch Terraform. Flow when more capacity is needed:
+
+1. Leader detects Worker capacity is insufficient (from Line or IVI signals — see below)
+2. Leader triggers a Terraform run to provision a new EC2 instance
+3. Leader pushes a one-time bootstrap script + short-lived secret to the new instance (via secure channel, e.g. a signed URL or public-key-encrypted payload — **not** a long-lived credential)
+4. The new instance installs the Asura Worker agent and registers with the Leader over gRPC
+5. Leader adds it to the load-balancing/reverse-proxy table and starts routing traffic to it
+
+When load drops back down:
+
+1. Leader identifies which Terraform-provisioned Workers are now idle
+2. Leader drains traffic away from them
+3. Leader runs `terraform destroy` (scoped to just those resources) to tear them down
+4. State file / inventory is updated so the Leader's view of the fleet stays accurate
+
+This gives you elastic, on-demand infrastructure without keeping idle EC2 instances running permanently.
+
+---
+
+## 5. Asura Space (cron replacement)
+
+Scheduling and backup module, driven by the Leader.
+
+- **Scheduled command execution** — run arbitrary scripts/commands on a schedule, same as cron, but centrally managed and visible from the Leader
+- **Backup targets**: Google Drive, S3, Box, or a local instance reachable via public-key authentication
+- **Rotation ("file loop")** — cycle backup/config writes across 3–4 target locations on a rotation, rather than always writing to the same place (useful for staggered redundancy or avoiding a single point of failure)
+
+---
+
+## 6. Asura IVI (PM2/Supervisor replacement)
+
+Process manager with blue/green/gray deployment as a first-class feature (not bolted on).
+
+```
+asura ivi <slot> --live             # switch the given slot to live
+asura ivi status                    # process/slot status
+asura ivi env:<slot> --prod <path>  # run a specific process under a slot, in prod env
+```
+
+- Can also request extra Terraform-provisioned containers directly (through the Leader) when the current process needs more headroom, and shares that new capacity across the fleet.
+
+---
+
+## 7. Asura Horn (container-level control)
+
+A narrow, precise tool — scoped to exactly one blue/green container pair. No cluster-wide visibility, no scheduling logic. Use it when you want to manipulate one specific deployment without touching anything else in the fleet.
+
+---
+
+## 8. Asura Line (CDN / traffic routing + autoscale)
+
+- Controls which IPs / regions are allowed to route to which Workers (e.g. restrict a named worker to only accept traffic from a given incoming IP range)
+- Autoscale trigger, in order of preference:
+  1. If an existing EC2 instance has spare headroom (e.g. under ~80% utilized), spin up an **additional container** on that same instance first — cheaper and faster than new infrastructure
+  2. If that isn't enough, Line asks the Leader to provision a **new EC2 instance via Terraform**, bootstrap it, and connect it into the mesh
+- Scale-down: once traffic normalizes, extra containers are removed — either automatically or gated behind user preference, your choice
+
+---
+
+## 9. Open questions / assumptions I made while cleaning this up
+
+Your original notes were shorthand, so I interpreted a few things — please correct any of these:
+
+1. **"share the balance – like a reverse proxy"** → I read this as: the Leader itself performs load balancing across Workers, not a separate proxy component. Confirm this is right, or if you want a dedicated Asura proxy component distinct from the Leader.
+2. **"first delete the terraform containers during the time we make each script secret to send the new ec2"** → I read this as: before provisioning new EC2 instances, generate short-lived secrets for bootstrapping, and independently clean up any orphaned Terraform-managed containers. If the ordering/intent is different, let me know.
+3. **"corn instead asura space"** → assumed you mean Asura Space is your cron replacement (this doc treats it that way).
+4. **"worker::1325:09AM is only accept us incom"** → I read this as a named worker instance restricted to a specific incoming traffic source (e.g. region "US" or a specific IP), with the timestamp just being part of the instance's auto-generated name. Confirm.
+5. **"use 20%"** → assumed this means "use up to 20% remaining headroom on an existing EC2 before provisioning new infrastructure." Confirm the threshold logic.
+6. Naming: Leader/Worker/Space/IVI/Horn/Line — I kept your names as-is since they're distinctive and easy to grep for in code/docs.
+
+---
+
+## 10. Suggested next steps
+
+I can go deeper on any single piece — pick what's most useful next:
+
+- gRPC service/message definitions (`.proto` files) for Leader ↔ Worker communication
+- The Terraform module structure for on-demand EC2 provisioning + teardown
+- The blue/green/gray state machine (what data the Leader needs to track per slot)
+- A security model for the one-time bootstrap secret sent to new EC2 instances

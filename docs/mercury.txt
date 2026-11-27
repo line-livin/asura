@@ -1,0 +1,1 @@
+# mercury as a asura databse its save both keys and values and _ rdbms

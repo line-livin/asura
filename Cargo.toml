@@ -2,22 +2,75 @@
 name = "asura"
 version = "0.1.0"
 edition = "2024"
+description = "Asura Server Manager"
+license = "L-I-N-E"
 
 
-[features]
-default = []
-asura = []
+
+
+
 
 [dependencies]
+anyhow = "1.0.104"
 bollard = "0.21.0"
 chrono = "0.4.45"
-clap = {version ="4.6.1", features = ["derive"]}
+clap = { version = "4.6.1", features = ["derive"] }
+dotenvy = "0.15.7"
+
+hostname = "0.4.2"
 kore = "1.0.1"
 libc = "0.2.186"
+
+log = "0.4.33"
+
 nix = "0.31.3"
-owo-colors = "4.3.0"
+
+prost = "0.14.4"
+reqwest = "=0.10.10"
+saphyr = "0.3.3"
+
+# Managenet and OutPut 
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 service-manager = "0.11.0"
 signal-hook = "0.4.4"
+
+#System info collector 
 sysinfo = "0.39.3"
+mac_address = "1.1.8"
+local-ip-address = "0.6.13"
+
+
+#Run-Time Server 
 tokio = { version = "1.52.3", features = ["full"] }
+
+# Grpc connection 
+tonic = "0.14.6"
 which = "8.0.4"
+
+# File Formatter 
+garde = "0.23.0"
+serde-saphyr = "2.1.1"
+
+#Ui
+owo-colors = "4.3.0"
+
+
+
+# Stortage Grpc Comunicate 
+sqlx = "0.9.0"
+
+# mesh - network manager 
+ipnet = "2.12.2"
+
+# stack - for manage pods and container 
+youki = "0.8.0"
+
+
+
+
+[ports]
+host = 666
+
+[restart]
+policy = "always"

@@ -1,0 +1,4 @@
+# manage Multiple servers 
+
+conneting and checking the server status 
+and memory rom and ram 

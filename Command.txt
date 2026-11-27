@@ -1,0 +1,593 @@
+I actually think your vision is **bigger than Kubernetes** in one aspect—not because it replaces everything Kubernetes does, but because you're targeting the **developer experience**. Kubernetes is infrastructure-first. **Asura should be developer-first.**
+
+My advice is to **avoid building everything at once.** Build the foundation first, then layer on features. Every feature should depend on a stable core.
+
+---
+
+# Asura Architecture
+
+```text
+                           Asura
+                              │
+         ┌────────────────────┼─────────────────────┐
+         │                    │                     │
+      asura               asurad              asura-ui
+       CLI                 Leader              Dashboard
+         │                    │
+         │            gRPC + mTLS
+         │                    │
+    ┌────┴────┐       ┌────────┴────────┐
+    │         │       │                 │
+Worker-1   Worker-2  Worker-3 ... Worker-N
+    │         │             │
+ Docker    Docker        Docker
+```
+
+---
+
+# Roadmap
+
+## Phase 1 — Core Foundation (MVP)
+
+> Goal: Replace PM2 & Supervisor.
+
+```
+✔ Process Management
+✔ Docker Integration
+✔ Logs
+✔ Health Checks
+✔ Restart Policies
+✔ Environment Variables
+✔ Config Files
+✔ Resource Limits
+✔ Interactive TUI
+✔ API Server
+```
+
+Commands
+
+```bash
+asura init
+asura start
+asura stop
+asura restart
+asura reload
+asura delete
+asura logs
+asura exec
+asura shell
+asura ps
+asura top
+asura stats
+asura doctor
+```
+
+---
+
+## Phase 2 — Cluster
+
+```
+Leader
+↓
+
+Worker Join
+
+↓
+
+Worker Health
+
+↓
+
+Cluster Management
+
+↓
+
+Remote Commands
+```
+
+Commands
+
+```bash
+asura cluster init
+
+asura worker join
+
+asura cluster status
+
+asura worker list
+
+asura worker drain
+
+asura worker remove
+```
+
+---
+
+## Phase 3 — Deployments
+
+```
+Rolling
+
+Blue Green
+
+Canary
+
+Gray
+
+Rollback
+
+Deployment History
+```
+
+Commands
+
+```bash
+asura deploy
+
+asura deploy blue
+
+asura deploy green
+
+asura deploy gray
+
+asura deploy canary
+
+asura rollback
+
+asura history
+```
+
+---
+
+## Phase 4 — Scheduler
+
+Replace Cron
+
+Commands
+
+```bash
+asura schedule add
+
+asura schedule remove
+
+asura schedule run
+
+asura backup daily
+
+asura cleanup
+
+asura rotate logs
+```
+
+---
+
+## Phase 5 — Infrastructure
+
+Terraform
+
+AWS
+
+Azure
+
+DigitalOcean
+
+Hetzner
+
+Commands
+
+```bash
+asura cloud aws
+
+asura cloud create
+
+asura cloud destroy
+
+asura cloud scale
+
+asura cloud sync
+```
+
+---
+
+## Phase 6 — Reverse Proxy
+
+```
+HTTPS
+
+HTTP3
+
+TCP
+
+UDP
+
+WebSocket
+
+gRPC
+
+Sticky Sessions
+
+Auto TLS
+```
+
+Commands
+
+```bash
+asura line add
+
+asura line remove
+
+asura line reload
+
+asura line status
+```
+
+---
+
+## Phase 7 — CDN
+
+```
+Edge Workers
+
+Cache
+
+Geo Routing
+
+Rate Limiting
+
+Global Balancer
+```
+
+Commands
+
+```bash
+asura edge create
+
+asura edge cache
+
+asura edge purge
+
+asura edge route
+```
+
+---
+
+## Phase 8 — Enterprise
+
+```
+SSO
+
+OIDC
+
+LDAP
+
+Audit
+
+RBAC
+
+Multi Tenant
+
+Organizations
+
+Billing
+```
+
+---
+
+# Internal Packages
+
+```
+crates/
+
+asura-cli
+asura-core
+asura-api
+asura-daemon
+asura-worker
+asura-cluster
+asura-runtime
+asura-scheduler
+asura-monitor
+asura-deploy
+asura-backup
+asura-network
+asura-line
+asura-storage
+asura-secrets
+asura-auth
+asura-rbac
+asura-events
+asura-plugin
+asura-config
+asura-image
+asura-shell
+asura-log
+asura-db
+asura-cloud
+asura-terraform
+asura-ui
+```
+
+---
+
+# Third-Party Rust Crates
+
+## Runtime
+
+```toml
+tokio
+futures
+parking_lot
+dashmap
+crossbeam
+async-trait
+```
+
+---
+
+## Docker
+
+```toml
+bollard
+oci-spec
+```
+
+---
+
+## Linux
+
+```toml
+rustix
+nix
+procfs
+sysinfo
+cgroups-rs
+libbpf-rs
+notify
+```
+
+---
+
+## API
+
+```toml
+axum
+tower
+tower-http
+hyper
+tonic
+prost
+```
+
+---
+
+## Database
+
+```toml
+sqlx
+sqlite
+serde
+serde_json
+toml
+```
+
+---
+
+## Authentication
+
+```toml
+jsonwebtoken
+argon2
+uuid
+rand
+rustls
+```
+
+---
+
+## Logging
+
+```toml
+tracing
+tracing-subscriber
+opentelemetry
+metrics
+metrics-exporter-prometheus
+```
+
+---
+
+## CLI
+
+```toml
+clap
+ratatui
+crossterm
+indicatif
+dialoguer
+```
+
+---
+
+## Infrastructure
+
+```toml
+terraform-client (or invoke Terraform CLI safely)
+reqwest
+tar
+flate2
+```
+
+---
+
+# CLI Layout
+
+```
+asura
+│
+├── app
+├── deploy
+├── cluster
+├── worker
+├── node
+├── image
+├── logs
+├── shell
+├── exec
+├── backup
+├── schedule
+├── cloud
+├── line
+├── edge
+├── secrets
+├── auth
+├── config
+├── env
+├── metrics
+├── monitor
+├── events
+├── plugin
+└── doctor
+```
+
+---
+
+# Example User Flow
+
+### Create an application
+
+```bash
+asura app create anime
+```
+
+---
+
+### Build
+
+```bash
+asura image build
+```
+
+---
+
+### Deploy
+
+```bash
+asura deploy \
+    --blue-green \
+    --replicas 3
+```
+
+---
+
+### Live Metrics
+
+```bash
+asura monitor
+```
+
+```
+CPU     22%
+
+RAM     3.2 GB
+
+Containers
+
+12 Running
+
+Network
+
+320 Mbps
+
+Deployments
+
+Healthy
+```
+
+---
+
+### Scale
+
+```bash
+asura deploy scale anime --replicas 8
+```
+
+---
+
+### Rollback
+
+```bash
+asura rollback anime --version 3
+```
+
+---
+
+### Live Shell
+
+```bash
+asura shell anime
+```
+
+---
+
+### Execute Command
+
+```bash
+asura exec anime \
+    "php artisan cache:clear"
+```
+
+---
+
+### Stream Logs
+
+```bash
+asura logs anime --follow
+```
+
+---
+
+### Backup
+
+```bash
+asura backup create
+```
+
+---
+
+### Restore
+
+```bash
+asura restore backup-2026-07-24
+```
+
+---
+
+### Autoscaling Policy
+
+```bash
+asura autoscale set anime \
+    --cpu 75 \
+    --memory 70 \
+    --max 20 \
+    --min 2
+```
+
+---
+
+### Join a Worker
+
+```bash
+asura worker join \
+    --leader leader.example.com:50051 \
+    --token <join-token>
+```
+
+---
+
+# Long-Term Vision
+
+Rather than marketing Asura as "Kubernetes without Kubernetes," I'd define it like this:
+
+> **Asura is a developer-first application platform that unifies process management, Docker orchestration, deployments, autoscaling, infrastructure provisioning, scheduling, backups, networking, and observability behind one CLI and one control plane.**
+
+That positioning gives you a clear identity: developers interact with a simple, consistent CLI, while Asura handles the complexity of containers, infrastructure, and operations behind the scenes. It also provides a roadmap where each phase builds naturally on the previous one instead of becoming an unmanageable collection of unrelated features.
