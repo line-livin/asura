@@ -45,7 +45,7 @@ enum NetworkType {
     Dynamic,
 }
 
-fn main() {
+fn mesh_net() {
     let cli = Cli::parse();
 
     match cli.command {
